@@ -1,8 +1,8 @@
-# 智護通 AI 長照照護系統（白牌群組回報彙總引擎）
+# 智護通 AI 長照照護系統
 
 員工在 LINE／Discord 工作群組回報，機構主機上的本地模型自動彙總成當日報告草稿，主管在後台審閱核稿後匯出 Excel。**資料不出機構內網**，不需雲端 AI 服務。
 
-> 產品名「智護通」，文件全名「智護通 AI 長照照護系統」，repo slug `zhihutong`。白牌定位：核心引擎與產業設定分離，換 `profiles/` 設定檔就換產業與系統名稱——長照版「智護通 AI 長照照護系統」（SBAR 交班報告），工廠示範版「智廠通 工廠回報系統」（異常回報彙總單），程式碼一行不改。
+> 產品名「智護通」，文件全名「智護通 AI 長照照護系統」，repo slug `zhihutong`。雙版本（長照版／工廠版）以 `profiles/` 設定檔切換：長照版「智護通 AI 長照照護系統」（SBAR 交班報告），工廠版「智廠通 工廠回報系統」（異常回報彙總單）。
 
 ## 架構
 
@@ -35,11 +35,11 @@
    - **推薦級距：Llama-3-Taiwan-8B-Instruct-128k**（Q4_K_M 約 4.92GB、約需 6.5GB 記憶體；品質與長群組紀錄較好。主機建議 16GB RAM 或 8GB 顯卡）
    - **低規級距：Llama-3.2-Taiwan-3B-Instruct**（Q4_K_M 約 2.2GB；一般文書機 CPU 可跑，8GB RAM 即可）
    - 下載對應 GGUF 後建 Modelfile（`FROM ./<模型檔>.gguf`），`ollama create <模型名> -f Modelfile`，模型名與 `.env` 的 `OLLAMA_MODEL` 一致（預設 `llama-3-taiwan-8b-instruct-128k`，低規改 `llama-3.2-taiwan-3b-instruct`）
-3. 複製 `.env.example` 為 `.env`，設定 `PROFILE`（產業）與需要的 token。
+3. 複製 `.env.example` 為 `.env`，設定 `PROFILE`（版本）與需要的 token。
 4. `npm start`，後台開 `http://主機IP:3080`。
 5. 沒裝模型也能跑：自動退回規則版彙總（展示／離線模式）。
 
-## 換產業（白牌）
+## 雙版本切換
 
 複製一份 `profiles/longterm-care.json` 改名，修改：
 - `systemName`／`reportName`：對外名稱
@@ -75,7 +75,7 @@
 3. 日常：員工在 LINE/Discord 群組回報，或後台手動匯入；感測/遊戲模組自動接入（模組總覽看狀態）。
 4. 每日定時（預設 17:00）自動彙整，或手動按「產出報告草稿」。
 5. 主管審閱草稿後按「核稿確認」，報告列表下載 Excel 入檔。
-6. 設定區可切換產業 profile（智護通長照／智廠通工廠），標題與報告格式跟著換。
+6. 設定區可切換版本 profile（智護通長照／智廠通工廠），標題與報告格式跟著換。
 
 ## Windows 一鍵啟動
 

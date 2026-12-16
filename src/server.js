@@ -1,5 +1,5 @@
 /**
- * 白牌群組回報彙總系統 — HTTP 伺服器
+ * 智護通群組回報彙總系統 — HTTP 伺服器
  * 產業由 PROFILE 環境變數決定（profiles/*.json），引擎不含產業邏輯。
  */
 import http from 'node:http';
