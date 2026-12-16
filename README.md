@@ -2,7 +2,7 @@
 
 員工在 LINE／Discord 工作群組回報，機構主機上的本地模型自動彙總成當日報告草稿，主管在後台審閱核稿後匯出 Excel。**資料不出機構內網**，不需雲端 AI 服務。
 
-> 產品名「智護通」，文件全名「智護通 AI 長照照護系統」，repo slug `zhihutong`。雙版本（長照版／工廠版）以 `profiles/` 設定檔切換：長照版「智護通 AI 長照照護系統」（SBAR 交班報告），工廠版「智廠通 工廠回報系統」（異常回報彙總單）。
+> 產品名「智護通」，文件全名「智護通 AI 長照照護系統」，repo slug `zhihutong`。
 
 ## 架構
 
@@ -14,7 +14,7 @@
 │  adapters/   LINE webhook・Discord 輪詢・手動匯入 │
 │  core/       去識別化 → 分類 → 彙總管線           │
 │  ai/         Ollama client（本地模型，失敗退回規則版）│
-│  profiles/   產業設定檔（名稱/角色/分類/提示詞）    │
+│  profiles/   系統設定檔（名稱/角色/分類/提示詞）    │
 │  server      後台審閱面板 + REST API + 每日排程     │
 │  report/     Excel 匯出                          │
 │  Ollama + Llama-3.2-Taiwan-3B-Instruct (GGUF)   │
@@ -35,20 +35,9 @@
    - **推薦級距：Llama-3-Taiwan-8B-Instruct-128k**（Q4_K_M 約 4.92GB、約需 6.5GB 記憶體；品質與長群組紀錄較好。主機建議 16GB RAM 或 8GB 顯卡）
    - **低規級距：Llama-3.2-Taiwan-3B-Instruct**（Q4_K_M 約 2.2GB；一般文書機 CPU 可跑，8GB RAM 即可）
    - 下載對應 GGUF 後建 Modelfile（`FROM ./<模型檔>.gguf`），`ollama create <模型名> -f Modelfile`，模型名與 `.env` 的 `OLLAMA_MODEL` 一致（預設 `llama-3-taiwan-8b-instruct-128k`，低規改 `llama-3.2-taiwan-3b-instruct`）
-3. 複製 `.env.example` 為 `.env`，設定 `PROFILE`（版本）與需要的 token。
+3. 複製 `.env.example` 為 `.env`，設定需要的 token。
 4. `npm start`，後台開 `http://主機IP:3080`。
 5. 沒裝模型也能跑：自動退回規則版彙總（展示／離線模式）。
-
-## 雙版本切換
-
-複製一份 `profiles/longterm-care.json` 改名，修改：
-- `systemName`／`reportName`：對外名稱
-- `reporterLabel`／`subjectLabel`：角色稱呼（照服員→作業員、個案→機台）
-- `categories`：分類與關鍵字、嚴重度
-- `reportSections`：報告段落（SBAR 四段或自訂）
-- `promptTemplate`：給模型的提示詞範本（`{{messages}}` 為當日回報注入點，須要求只輸出對應段落 key 的 JSON）
-
-`.env` 的 `PROFILE` 指向新檔名後重啟即可。內附 `longterm-care`（SBAR）與 `factory`（異常回報）兩份範例。
 
 ## 訊息串接
 
@@ -75,7 +64,7 @@
 3. 日常：員工在 LINE/Discord 群組回報，或後台手動匯入；感測/遊戲模組自動接入（模組總覽看狀態）。
 4. 每日定時（預設 17:00）自動彙整，或手動按「產出報告草稿」。
 5. 主管審閱草稿後按「核稿確認」，報告列表下載 Excel 入檔。
-6. 設定區可切換版本 profile（智護通長照／智廠通工廠），標題與報告格式跟著換。
+6. 後台主選單五項：總覽／日報報告／模組狀態／審閱核稿／設定（手機版底部導航列、桌機側邊欄）；總覽首頁看今日異常、待核稿、模組狀態與最新日報。
 
 ## Windows 一鍵啟動
 
@@ -85,7 +74,7 @@
 
 ```bash
 npm test     # 單元測試（含 mock Ollama 重產/退回驗證）
-npm run demo # 示範資料跑通管線（PROFILE=factory 可換工廠情境）
+npm run demo # 示範資料跑通管線
 ```
 
 ## 模組接入（115 全部 18 模組）
