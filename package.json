@@ -1,5 +1,5 @@
 {
-  "description": "智護通 AI 長照照護系統：LINE/Discord/手動匯入 → 去識別化 → 本地模型彙總 SBAR → 人工核稿 → Excel。白牌引擎，換 profiles 設定檔即換產業（如智廠通工廠版）。",
+  "description": "智護通 AI 長照照護系統：LINE/Discord/手動匯入 → 去識別化 → 本地模型彙總 SBAR → 人工核稿 → Excel。雙版本（長照版／工廠版）以 profiles 設定檔切換。",
   "engines": {
     "node": ">=18.0.0"
   },
