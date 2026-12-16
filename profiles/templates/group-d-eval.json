@@ -1,0 +1,11 @@
+{
+  "name": "group-d-eval",
+  "module": "group-d",
+  "title": "D組 評鑑知識/教案",
+  "status": "implemented",
+  "schema": {
+    "draft": "string",
+    "references": "string[]"
+  },
+  "prompt": "你是評鑑知識助理。依評鑑指標產出教案/說明草稿並列參考依據。規則：只根據輸入內容，不可捏造；繁體中文台灣用語；只輸出 JSON，不要其他文字。產出為 AI 草稿待人工審閱。格式：{\"draft\":\"...\",\"references\":[\"...\"]}\n指標：{{input}}"
+}

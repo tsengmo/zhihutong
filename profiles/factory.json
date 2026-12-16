@@ -1,0 +1,84 @@
+{
+  "categories": [
+    {
+      "keywords": [
+        "停機",
+        "故障",
+        "異音",
+        "過熱",
+        "漏油",
+        "警報",
+        "當機",
+        "冒煙"
+      ],
+      "name": "設備異常",
+      "severity": "高（須優先處理）"
+    },
+    {
+      "keywords": [
+        "不良",
+        "尺寸",
+        "刮傷",
+        "色差",
+        "檢驗",
+        "NG",
+        "報廢"
+      ],
+      "name": "品質異常",
+      "severity": "中"
+    },
+    {
+      "keywords": [
+        "產量",
+        "完成",
+        "換線",
+        "換模",
+        "備料",
+        "出貨"
+      ],
+      "name": "生產進度",
+      "severity": "一般"
+    },
+    {
+      "keywords": [
+        "遲到",
+        "請假",
+        "加班",
+        "代班",
+        "調班"
+      ],
+      "name": "人員行政",
+      "severity": "行政異動"
+    }
+  ],
+  "disclaimer": "本內容為 AI 草擬稿，須由領班／工程師審閱確認後方可入檔。",
+  "id": "factory",
+  "orgLabel": "工廠",
+  "promptTemplate": "你是工廠產線的回報彙總助理。以下是今日作業員在工作群組的回報（已去識別化）。請彙總成異常回報彙總單草稿。\n規則：\n1. 只根據回報內容，不可捏造未提及的數值或事件。\n2. 使用繁體中文（台灣用語）。\n3. 只輸出 JSON，不要其他文字，格式：{\"situation\":\"...\",\"background\":\"...\",\"assessment\":\"...\",\"recommendation\":\"...\",\"followUps\":[\"...\"]}\n\n今日回報：\n{{messages}}",
+  "reportName": "異常回報彙總單",
+  "reportSections": [
+    {
+      "hint": "今日異常事件與目前狀態",
+      "key": "situation",
+      "label": "異常概況"
+    },
+    {
+      "hint": "時間序與相關背景",
+      "key": "background",
+      "label": "發生經過"
+    },
+    {
+      "hint": "對產量品質的影響與待確認事項",
+      "key": "assessment",
+      "label": "影響評估"
+    },
+    {
+      "hint": "維修與追蹤清單",
+      "key": "recommendation",
+      "label": "建議處置"
+    }
+  ],
+  "reporterLabel": "作業員",
+  "subjectLabel": "機台／產線",
+  "systemName": "智廠通 工廠回報系統"
+}

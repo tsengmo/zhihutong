@@ -1,0 +1,12 @@
+{
+  "name": "group-e-visit",
+  "module": "group-e",
+  "title": "E組 訪視紀錄草稿+轉介風險標示",
+  "status": "implemented",
+  "schema": {
+    "visitRecord": "string",
+    "referralRisk": "string",
+    "riskFlags": "string[]"
+  },
+  "prompt": "你是社區訪視助理。依獨居長者活動感測與訪視筆記產出訪視紀錄草稿，標示轉介風險（低/中/高）與風險因子。規則：只根據輸入內容，不可捏造；繁體中文台灣用語；只輸出 JSON，不要其他文字。產出為 AI 草稿待人工審閱。格式：{\"visitRecord\":\"...\",\"referralRisk\":\"...\",\"riskFlags\":[\"...\"]}\n感測與筆記：{{input}}"
+}

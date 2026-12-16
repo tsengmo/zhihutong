@@ -1,0 +1,88 @@
+{
+  "categories": [
+    {
+      "keywords": [
+        "跌倒",
+        "嘔吐",
+        "吐了",
+        "發燒",
+        "低血糖",
+        "送醫",
+        "受傷",
+        "意識不清",
+        "血壓高"
+      ],
+      "name": "突發照顧事件",
+      "severity": "高（須優先追蹤）"
+    },
+    {
+      "keywords": [
+        "喝水",
+        "飲水",
+        "用餐",
+        "如廁",
+        "午睡",
+        "復能",
+        "穩定",
+        "洗澡",
+        "散步"
+      ],
+      "name": "日常照顧",
+      "severity": "一般"
+    },
+    {
+      "keywords": [
+        "家屬",
+        "女兒",
+        "兒子",
+        "來電",
+        "詢問",
+        "交代"
+      ],
+      "name": "家屬聯繫",
+      "severity": "一般"
+    },
+    {
+      "keywords": [
+        "遲到",
+        "請假",
+        "代班",
+        "調班",
+        "休假",
+        "睡過頭"
+      ],
+      "name": "人員行政",
+      "severity": "行政異動"
+    }
+  ],
+  "disclaimer": "本內容為 AI 草擬稿，須由專業照服員／護理師／社工審閱確認後方可入檔，非醫療診斷。",
+  "id": "longterm-care",
+  "orgLabel": "機構",
+  "promptTemplate": "你是長照機構的交班彙總助理。以下是今日照服員在工作群組的回報（已去識別化，個案以代號表示）。請彙總成 SBAR 交班報告草稿。\n規則：\n1. 只根據回報內容，不可捏造未提及的數值或事件。\n2. 不做醫療診斷，評估欄只整理觀察與待追蹤事項。\n3. 使用繁體中文（台灣用語）。\n4. 只輸出 JSON，不要其他文字，格式：{\"situation\":\"...\",\"background\":\"...\",\"assessment\":\"...\",\"recommendation\":\"...\",\"followUps\":[\"...\"]}\n\n今日回報：\n{{messages}}",
+  "reportName": "SBAR 交班報告",
+  "reportSections": [
+    {
+      "hint": "今日重點事件與個案目前狀況",
+      "key": "situation",
+      "label": "S 情境"
+    },
+    {
+      "hint": "相關背景、平日基準與今日照顧過程",
+      "key": "background",
+      "label": "B 背景"
+    },
+    {
+      "hint": "彙總評估與需追蹤事項（非診斷）",
+      "key": "assessment",
+      "label": "A 評估"
+    },
+    {
+      "hint": "下一班建議處置與追蹤清單",
+      "key": "recommendation",
+      "label": "R 建議"
+    }
+  ],
+  "reporterLabel": "照服員",
+  "subjectLabel": "個案",
+  "systemName": "智護通 AI 長照照護系統"
+}

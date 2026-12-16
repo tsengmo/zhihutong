@@ -1,0 +1,6 @@
+.env
+models/
+data/messages/
+data/reports/
+data/exports/
+node_modules/

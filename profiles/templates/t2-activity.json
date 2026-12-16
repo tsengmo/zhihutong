@@ -1,0 +1,12 @@
+{
+  "name": "t2-activity",
+  "module": "t2",
+  "title": "T2 活動教案/團體紀錄",
+  "status": "implemented",
+  "schema": {
+    "plan": "string",
+    "record": "string",
+    "notes": "string"
+  },
+  "prompt": "你是長照活動設計助理。依主題與參加者狀況產出活動教案與團體紀錄草稿。規則：只根據輸入內容，不可捏造；繁體中文台灣用語；只輸出 JSON，不要其他文字。產出為 AI 草稿待人工審閱。格式：{\"plan\":\"...\",\"record\":\"...\",\"notes\":\"...\"}\n主題：{{topic}}\n參加者：{{participants}}\n現場紀錄：{{input}}"
+}

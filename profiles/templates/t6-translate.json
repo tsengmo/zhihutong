@@ -1,0 +1,13 @@
+{
+  "name": "t6-translate",
+  "module": "t6",
+  "title": "T6 母語轉中文紀錄",
+  "status": "implemented",
+  "note": "3B 模型印尼語/越南語能力有限，轉譯為草稿，務必人工審閱後才入檔；重要照護指令不可只依賴轉譯。",
+  "schema": {
+    "translated": "string",
+    "summary": "string",
+    "uncertainTerms": "string[]"
+  },
+  "prompt": "你是多語照顧助理。將外籍照服員的母語回報（印尼語/越南語/英語）轉成繁體中文照護紀錄，並標出不確定的詞彙。規則：只根據輸入內容，不可捏造；繁體中文台灣用語；只輸出 JSON，不要其他文字。格式：{\"translated\":\"...\",\"summary\":\"...\",\"uncertainTerms\":[\"...\"]}\n\n原文（{{language}}）：{{text}}"
+}

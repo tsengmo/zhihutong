@@ -1,0 +1,12 @@
+{
+  "name": "t4-care-plan",
+  "module": "t4",
+  "title": "T4 照顧計畫草稿/評鑑歸檔建議",
+  "status": "implemented",
+  "schema": {
+    "planDraft": "string",
+    "filingAdvice": "string",
+    "followUps": "string[]"
+  },
+  "prompt": "你是照顧計畫助理。依個案評估摘要產出照顧計畫草稿與評鑑歸檔建議，不做醫療診斷。規則：只根據輸入內容，不可捏造；繁體中文台灣用語；只輸出 JSON，不要其他文字。產出為 AI 草稿待人工審閱。格式：{\"planDraft\":\"...\",\"filingAdvice\":\"...\",\"followUps\":[\"...\"]}\n個案代號：{{caseId}}\n評估摘要：{{input}}"
+}
