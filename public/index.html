@@ -45,7 +45,7 @@ svg{flex:none}
 </head>
 <body>
 <header>
-  <h1>智護通 <span style="font-weight:400;font-size:15px">AI 長照照護系統</span></h1>
+  <h1>智護通 <span style="font-weight:400;font-size:15px">AI 長照照護系統</span> <span id="instName" style="font-weight:400;font-size:15px"></span></h1>
   <span class="badge" id="modelBadge">模型狀態檢查中…</span>
 </header>
 <div class="layout">
@@ -116,12 +116,42 @@ svg{flex:none}
     <div class="card">
       <h2>設定</h2>
       <div id="settingsInfo" class="muted">載入中…</div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+      <label class="muted">機構名稱（顯示在後台標題）</label>
+      <input id="instInput" placeholder="例如：幸福長照中心">
+      <div class="row"><button class="act" id="btnInst">儲存機構名稱</button></div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+      <label class="muted">變更管理員密碼</label>
+      <input id="curPass" type="password" placeholder="目前密碼" autocomplete="current-password">
+      <input id="newPass" type="password" placeholder="新密碼（至少 6 個字元）" autocomplete="new-password">
+      <div class="row"><button class="act" id="btnPass">變更密碼</button>
+      <button class="secondary" onclick="location.href='/api/health'">系統健康檢查</button></div>
       <div class="row" style="margin-top:12px">
         <button class="secondary" id="btnLogout">登出</button>
       </div>
     </div>
   </section>
 </main>
+</div>
+
+<div id="wizard" style="display:none;position:fixed;inset:0;background:rgba(15,23,32,.55);z-index:50;place-items:center;padding:16px">
+  <div class="card" style="width:min(480px,94vw);max-height:92vh;overflow:auto">
+    <h2>歡迎使用智護通 — 首次設定</h2>
+    <p class="muted">完成下面四步就可以開始使用，之後都能在「設定」再調整。</p>
+    <label class="muted">1. 機構名稱</label>
+    <input id="wzInst" placeholder="例如：幸福長照中心">
+    <label class="muted">2. 設定管理員密碼（至少 6 個字元，留空沿用安裝時密碼）</label>
+    <input id="wzPass" type="password" placeholder="新密碼" autocomplete="new-password">
+    <label class="muted">3. 起始資料</label>
+    <div class="row" style="margin-bottom:8px">
+      <label><input type="radio" name="wzData" value="demo" checked style="width:auto"> 載入示範資料（先熟悉操作）</label>
+      <label><input type="radio" name="wzData" value="clear" style="width:auto"> 清空，從零開始</label>
+    </div>
+    <label class="muted">4. 本地模型連線</label>
+    <p id="wzModel" class="muted">檢測中…</p>
+    <p id="wzErr" style="color:var(--hot);font-size:13px"></p>
+    <button class="act" id="wzDone" style="width:100%">完成設定，開始使用</button>
+  </div>
 </div>
 <nav class="bottom" id="bottomNav"></nav>
 <script>
@@ -149,6 +179,8 @@ let currentDraft=null;
 async function loadStatus(){
   const s=await api('/api/status');
   $('reportName').textContent=s.profile.reportName+'（AI 草稿待核稿）';
+  $('instName').textContent=s.institutionName?('｜'+s.institutionName):'';
+  if(s.institutionName)document.title='智護通｜'+s.institutionName;
   $('modelBadge').textContent=s.ollama.ok?('本地模型：'+s.ollama.model):'模型未連線（規則版模式）';
 }
 async function loadMessages(){
@@ -202,12 +234,31 @@ async function loadReports(){
 }
 async function loadSettings(){
   const s=await api('/api/settings');
-  $('settingsInfo').innerHTML='系統：'+s.profile.systemName+'<br>模型：'+s.ollama.model+' @ '+s.ollama.host+'<br>每日彙整：'+s.dailyReportTime+'<br>'+(s.authEnabled?'登入保護開啟':'展示模式（未設密碼）');
+  $('settingsInfo').innerHTML='系統：'+s.profile.systemName+'（v'+s.version+'）<br>機構：'+(s.institutionName||'未設定')+'<br>模型：'+s.ollama.model+' @ '+s.ollama.host+'<br>每日彙整：'+s.dailyReportTime+'<br>'+(s.authEnabled?'登入保護開啟':'展示模式（未設密碼）');
+  $('instInput').value=s.institutionName||'';
 }
 $('btnDemo').onclick=async()=>{$('homeReport').textContent='載入示範資料並彙總中…';const r=await api('/api/demo/seed',{method:'POST'});if(r.draft)renderDraft(r.draft);loadMessages();loadModules();loadReports();};
+$('btnInst').onclick=async()=>{const r=await api('/api/settings/institution',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({institutionName:$('instInput').value})});alert(r.ok?'機構名稱已儲存':'儲存失敗');loadStatus();loadSettings();};
+$('btnPass').onclick=async()=>{const r=await api('/api/settings/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({currentPassword:$('curPass').value,newPassword:$('newPass').value})});alert(r.ok?'密碼已變更，下次登入請用新密碼':(r.error||'變更失敗'));$('curPass').value='';$('newPass').value='';};
+async function checkSetup(){
+  const s=await api('/api/setup');
+  if(s.setupDone)return;
+  $('wzInst').value=s.institutionName||'';
+  $('wzModel').innerHTML=s.model.connected
+    ?('已連線：'+s.model.host+'<br>目前模型：'+s.model.name+(s.model.installed.length?'<br>已安裝：'+s.model.installed.join('、'):''))
+    :('尚未連上 Ollama（'+s.model.host+'），系統會先用規則版產出草稿，不影響操作。<br>建議模型：'+s.model.recommended);
+  $('wizard').style.display='grid';
+}
+$('wzDone').onclick=async()=>{
+  const dataMode=document.querySelector('input[name=wzData]:checked').value;
+  $('wzDone').textContent='設定中…';
+  const r=await api('/api/setup/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({institutionName:$('wzInst').value,newPassword:$('wzPass').value,dataMode})});
+  if(r.ok){$('wizard').style.display='none';loadStatus();loadMessages();loadModules();loadReports();loadSettings();checkSetup();api('/api/report').then(x=>{if(x.draft)renderDraft(x.draft);});}
+  else{$('wzErr').textContent=r.error||'設定失敗';$('wzDone').textContent='完成設定，開始使用';}
+};
 $('btnLogout').onclick=async()=>{await api('/api/logout',{method:'POST'});location.reload();};
 go(PAGES.some(([id])=>id===location.hash.slice(1))?location.hash.slice(1):'home');
-loadStatus();loadMessages();loadModules();loadReports();loadSettings();
+loadStatus();loadMessages();loadModules();loadReports();loadSettings();checkSetup();
 api('/api/report').then(r=>{if(r.draft)renderDraft(r.draft);else{$('statPending').textContent=0;$('homeReport').textContent='今日尚未產出日報。';$('reviewBox').textContent='目前沒有待核稿的報告。先到「日報報告」產出草稿。';}});
 </script>
 </body>

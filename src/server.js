@@ -15,13 +15,18 @@ import crypto from 'node:crypto';
 import { DEMO } from '../scripts/demo-data.js';
 import { ingestData, moduleOverview, ingestSummaryLines, findModule } from './core/modules.js';
 import { pollDiscordMessages } from './adapters/discordPoller.js';
+import { loadSettings, saveSettings, setAdminPassword, checkAdminPassword, authEnabled, clearOperationalData } from './core/settings.js';
+import { MODULES } from './core/modules.js';
+const VERSION = JSON.parse(fs.readFileSync(path.join(config.root, 'package.json'), 'utf8')).version;
+const STARTED_AT = new Date().toISOString();
+const RECOMMENDED_MODEL = 'llama-3-taiwan-8b-instruct-128k（低規主機可用 llama-3.2-taiwan-3b-instruct）';
 
 let profile = loadProfile();
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
 const ADMIN_PASS = process.env.ADMIN_PASS || '';
 const sessions = new Set();
 function isAuthed(req) {
-  if (!ADMIN_PASS) return true; // 未設密碼＝本機展示模式
+  if (!authEnabled(ADMIN_PASS)) return true; // 未設密碼＝本機展示模式
   const cookie = req.headers.cookie || '';
   const m = cookie.match(/zht_session=([a-f0-9]+)/);
   return Boolean(m && sessions.has(m[1]));
@@ -58,14 +63,14 @@ async function buildDraft(dateStr) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   try {
-    const openPath = url.pathname === '/api/login' || url.pathname === '/webhook/line' || url.pathname.startsWith('/api/ingest/');
+    const openPath = url.pathname === '/api/login' || url.pathname === '/api/health' || url.pathname === '/webhook/line' || url.pathname.startsWith('/api/ingest/');
     if (!openPath && !isAuthed(req)) {
       if (url.pathname === '/' ) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(LOGIN_HTML); }
       return sendJson(res, 401, { error: '請先登入' });
     }
     if (req.method === 'POST' && url.pathname === '/api/login') {
       const body = JSON.parse(await readBody(req) || '{}');
-      if (body.user === ADMIN_USER && body.pass === ADMIN_PASS) {
+      if (body.user === ADMIN_USER && checkAdminPassword(body.pass, ADMIN_PASS)) {
         const token = crypto.randomBytes(16).toString('hex');
         sessions.add(token);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Set-Cookie': `zht_session=${token}; HttpOnly; Path=/; SameSite=Lax` });
@@ -78,6 +83,48 @@ const server = http.createServer(async (req, res) => {
       if (m) sessions.delete(m[1]);
       return sendJson(res, 200, { ok: true });
     }
+    if (req.method === 'GET' && url.pathname === '/api/health') {
+      const health = await ollamaHealth();
+      const s = loadSettings();
+      return sendJson(res, 200, { ok: true, system: profile.systemName, version: VERSION, institutionName: s.institutionName || null, setupDone: s.setupDone, startedAt: STARTED_AT, model: { host: config.ollamaHost, name: config.ollamaModel, connected: health.ok, installed: health.models, recommended: RECOMMENDED_MODEL }, modules: MODULES.length, dailyReportTime: config.dailyReportTime });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/setup') {
+      const health = await ollamaHealth();
+      const s = loadSettings();
+      return sendJson(res, 200, { setupDone: s.setupDone, institutionName: s.institutionName, authEnabled: authEnabled(ADMIN_PASS), model: { host: config.ollamaHost, name: config.ollamaModel, connected: health.ok, installed: health.models, recommended: RECOMMENDED_MODEL } });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/setup/complete') {
+      const body = JSON.parse(await readBody(req) || '{}');
+      if (body.newPassword) {
+        if (String(body.newPassword).length < 6) return sendJson(res, 400, { error: '新密碼至少 6 個字元' });
+        setAdminPassword(String(body.newPassword));
+      }
+      if (body.dataMode === 'clear') clearOperationalData();
+      saveSettings({ institutionName: String(body.institutionName || '').trim(), setupDone: true });
+      let seeded = false;
+      if (body.dataMode === 'demo') {
+        const lines = DEMO[profile.id] || DEMO['longterm-care'];
+        for (const line of lines) appendGroupMessage({ text: line.replace(/^\d{1,2}:\d{2}\s*/, ''), sender: 'Staff_A', source: 'demo' }, profile);
+        ingestData('t9', { caseId: 'Case_A03', event: '跌倒警示', location: '浴室', alert: true });
+        ingestData('t7', { caseId: 'Case_A02', intakeMl: 150, dailyTotalMl: 900 });
+        ingestData('t11', { caseId: 'Case_A01', steps: 120, score: 860, durationSec: 300 });
+        await buildDraft(getTodayDateStr());
+        seeded = true;
+      }
+      return sendJson(res, 200, { ok: true, seeded, institutionName: loadSettings().institutionName });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/settings/institution') {
+      const body = JSON.parse(await readBody(req) || '{}');
+      const s = saveSettings({ institutionName: String(body.institutionName || '').trim() });
+      return sendJson(res, 200, { ok: true, institutionName: s.institutionName });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/settings/password') {
+      const body = JSON.parse(await readBody(req) || '{}');
+      if (!checkAdminPassword(body.currentPassword, ADMIN_PASS) && authEnabled(ADMIN_PASS)) return sendJson(res, 401, { error: '目前密碼不正確' });
+      if (!body.newPassword || String(body.newPassword).length < 6) return sendJson(res, 400, { error: '新密碼至少 6 個字元' });
+      setAdminPassword(String(body.newPassword));
+      return sendJson(res, 200, { ok: true });
+    }
     if (req.method === 'GET' && url.pathname === '/api/reports') {
       const dir = path.join(config.dataDir, 'reports');
       const list = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('_report.json')).sort().reverse().map((f) => {
@@ -87,7 +134,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { reports: list });
     }
     if (req.method === 'GET' && url.pathname === '/api/settings') {
-      return sendJson(res, 200, { profile: { id: profile.id, systemName: profile.systemName }, profiles: listProfiles(), ollama: { host: config.ollamaHost, model: config.ollamaModel }, dailyReportTime: config.dailyReportTime, authEnabled: Boolean(ADMIN_PASS) });
+      return sendJson(res, 200, { profile: { id: profile.id, systemName: profile.systemName }, profiles: listProfiles(), ollama: { host: config.ollamaHost, model: config.ollamaModel }, dailyReportTime: config.dailyReportTime, authEnabled: authEnabled(ADMIN_PASS), institutionName: loadSettings().institutionName, version: VERSION });
     }
     if (req.method === 'POST' && url.pathname === '/api/settings/profile') {
       const body = JSON.parse(await readBody(req) || '{}');
@@ -111,7 +158,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/status') {
       const health = await ollamaHealth();
-      return sendJson(res, 200, { profile: { id: profile.id, systemName: profile.systemName, reportName: profile.reportName, reporterLabel: profile.reporterLabel }, profiles: listProfiles(), ollama: { host: config.ollamaHost, model: config.ollamaModel, ...health }, today: getTodayDateStr() });
+      return sendJson(res, 200, { institutionName: loadSettings().institutionName, version: VERSION, profile: { id: profile.id, systemName: profile.systemName, reportName: profile.reportName, reporterLabel: profile.reporterLabel }, profiles: listProfiles(), ollama: { host: config.ollamaHost, model: config.ollamaModel, ...health }, today: getTodayDateStr() });
     }
     if (req.method === 'GET' && url.pathname === '/api/messages') {
       return sendJson(res, 200, { messages: getMessagesByDate(url.searchParams.get('date') || getTodayDateStr()) });

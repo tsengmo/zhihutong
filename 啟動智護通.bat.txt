@@ -1,34 +1,36 @@
-REM 說明：此為啟動智護通.bat 的 UTF-8 副本（原始 bat 為 Big5/CP950 編碼，GitHub snapshot 無法上傳非 UTF-8）。
-REM 使用方式：下載後改名為 啟動智護通.bat，並以 Big5/CP950 編碼另存（記事本另存新檔選 ANSI），或直接用本機原始 bat。
+REM 本檔為 UTF-8 副本：下載後改名為 啟動智護通.bat 並以 Big5(CP950) 編碼另存，中文才不會亂碼。
 @echo off
 chcp 950 >nul
 title 智護通 AI 長照照護系統
-cd /d %~dp0
+cd /d "%~dp0"
 echo ============================================
-echo   智護通 AI 長照照護系統 - 一鍵啟動
+echo   智護通 AI 長照照護系統 v1.0.0
 echo ============================================
 where node >nul 2>nul
 if errorlevel 1 (
-  echo [錯誤] 找不到 Node.js，請先安裝 Node.js 18 以上：https://nodejs.org
+  echo [錯誤] 找不到 Node.js，請先到 https://nodejs.org 下載 LTS 版安裝，再重新執行本檔。
   pause
   exit /b 1
 )
-for /f "tokens=*" %%v in ('node -v') do echo Node.js 版本：%%v
-where ollama >nul 2>nul
-if errorlevel 1 (
-  echo [提示] 找不到 Ollama，將以規則版模式啟動（報告仍可產出）。
-  echo        要啟用本地 AI，請安裝 Ollama：https://ollama.com
-  echo        安裝後下載模型 GGUF 並執行 ollama create 建立模型，詳見 README。
-) else (
-  echo Ollama 已安裝。模型清單：
-  ollama list
-  echo [提示] 預設模型 llama-3-taiwan-8b-instruct-128k；低規主機請在 .env 改用 3B。
-)
 if not exist .env (
-  echo [提示] 尚未建立 .env，已由 .env.example 複製，請依需求修改帳密與模型。
-  copy .env.example .env >nul
+  echo 第一次啟動，正在產生管理員帳號密碼...
+  for /f "delims=" %%P in ('node -e "console.log(require('crypto').randomBytes(6).toString('base64url'))"') do set ZHT_PASS=%%P
+  > .env echo PORT=3080
+  >> .env echo DAILY_REPORT_TIME=17:00
+  >> .env echo OLLAMA_HOST=http://127.0.0.1:11434
+  >> .env echo OLLAMA_MODEL=llama-3-taiwan-8b-instruct-128k
+  >> .env echo ADMIN_USER=admin
+  >> .env echo ADMIN_PASS=%ZHT_PASS%
+  echo.
+  echo ============================================
+  echo   管理員帳號：admin
+  echo   管理員密碼：%ZHT_PASS%
+  echo   請立刻抄下來！登入後可在首次設定精靈改密碼。
+  echo ============================================
+  echo.
 )
-echo 啟動伺服器中，瀏覽器將自動開啟 http://127.0.0.1:3080
-start "" http://127.0.0.1:3080
-node --env-file-if-exists=.env src\server.js
+echo 系統啟動中，瀏覽器即將開啟後台 http://127.0.0.1:3080
+echo 注意：請勿關閉本視窗，關閉後系統即停止服務。
+start "" /min cmd /c "timeout /t 2 >nul & start http://127.0.0.1:3080"
+node --env-file-if-exists=.env src/server.js
 pause
