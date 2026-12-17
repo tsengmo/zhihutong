@@ -17,11 +17,27 @@ import { ingestData, moduleOverview, ingestSummaryLines, findModule } from './co
 import { pollDiscordMessages } from './adapters/discordPoller.js';
 import { loadSettings, saveSettings, setAdminPassword, checkAdminPassword, authEnabled, clearOperationalData } from './core/settings.js';
 import { MODULES } from './core/modules.js';
+import { createDeviceManager } from './core/devices.js';
+import { MqttLink } from './adapters/mqttLink.js';
 const VERSION = JSON.parse(fs.readFileSync(path.join(config.root, 'package.json'), 'utf8')).version;
 const STARTED_AT = new Date().toISOString();
 const RECOMMENDED_MODEL = 'llama-3-taiwan-8b-instruct-128k（低規主機可用 llama-3.2-taiwan-3b-instruct）';
 
 let profile = loadProfile();
+
+// 設備管理：MQTT 未設定時 Wi-Fi 指令僅記錄、不送出（UI 明示）
+let deviceManager;
+const mqttLink = new MqttLink({
+  brokerUrl: config.mqttBrokerUrl, username: config.mqttUsername, password: config.mqttPassword,
+  clientId: config.mqttClientId,
+  onMessage: (topic, payload) => deviceManager?.handleMqttMessage(topic, payload),
+  onState: (state) => { if (state.connected) deviceManager?.flushQueue(); }
+});
+deviceManager = createDeviceManager({ mqtt: mqttLink });
+if (mqttLink.configured) {
+  for (const mod of MODULES.filter((m) => m.type === 'sensor')) mqttLink.subscribe(deviceManager.replyTopic(mod));
+  mqttLink.start();
+}
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
 const ADMIN_PASS = process.env.ADMIN_PASS || '';
 const sessions = new Set();
@@ -86,7 +102,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/health') {
       const health = await ollamaHealth();
       const s = loadSettings();
-      return sendJson(res, 200, { ok: true, system: profile.systemName, version: VERSION, institutionName: s.institutionName || null, setupDone: s.setupDone, startedAt: STARTED_AT, model: { host: config.ollamaHost, name: config.ollamaModel, connected: health.ok, installed: health.models, recommended: RECOMMENDED_MODEL }, modules: MODULES.length, dailyReportTime: config.dailyReportTime });
+      return sendJson(res, 200, { ok: true, system: profile.systemName, version: VERSION, institutionName: s.institutionName || null, setupDone: s.setupDone, startedAt: STARTED_AT, model: { host: config.ollamaHost, name: config.ollamaModel, connected: health.ok, installed: health.models, recommended: RECOMMENDED_MODEL }, modules: MODULES.length, mqtt: deviceManager.mqttInfo(), dailyReportTime: config.dailyReportTime });
     }
     if (req.method === 'GET' && url.pathname === '/api/setup') {
       const health = await ollamaHealth();
@@ -203,6 +219,26 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/modules') {
       return sendJson(res, 200, { modules: moduleOverview(url.searchParams.get('date') || getTodayDateStr()) });
     }
+    if (req.method === 'GET' && url.pathname === '/api/devices') {
+      const devices = deviceManager.deviceOverview();
+      return sendJson(res, 200, {
+        mqtt: deviceManager.mqttInfo(), devices,
+        summary: {
+          online: devices.filter((d) => d.status === 'online').length,
+          pending: devices.filter((d) => d.status === 'pending').length,
+          offline: devices.filter((d) => d.status === 'offline').length
+        },
+        commands: deviceManager.recentCommands(20)
+      });
+    }
+    if (req.method === 'POST' && /^\/api\/devices\/[^/]+\/wifi-(scan|set)$/.test(url.pathname)) {
+      const [, moduleId, action] = url.pathname.match(/^\/api\/devices\/([^/]+)\/wifi-(scan|set)$/);
+      const body = JSON.parse(await readBody(req) || '{}');
+      try {
+        const command = deviceManager.createWifiCommand(decodeURIComponent(moduleId), action, { ssid: body.ssid, password: body.password });
+        return sendJson(res, 201, { command, mqtt: deviceManager.mqttInfo() });
+      } catch (e) { return sendJson(res, 400, { error: String(e.message) }); }
+    }
     if (req.method === 'POST' && url.pathname.startsWith('/api/ingest/')) {
       const moduleId = decodeURIComponent(url.pathname.slice('/api/ingest/'.length));
       if (!findModule(moduleId)) return sendJson(res, 404, { error: `未註冊的模組：${moduleId}` });
@@ -244,6 +280,7 @@ setInterval(async () => {
 server.listen(config.port, () => {
   console.log(`${profile.systemName}（profile=${profile.id}）啟動：http://127.0.0.1:${config.port}`);
   console.log(`模型：${config.ollamaModel} @ ${config.ollamaHost}（連不上自動退回規則版）`);
+  console.log(mqttLink.configured ? `設備管理 MQTT：${mqttLink.describe().broker}` : '設備管理 MQTT：未設定（Wi-Fi 指令僅記錄）');
 });
 
 const LOGIN_HTML = `<!DOCTYPE html><html lang="zh-Hant-TW"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>智護通登入</title>

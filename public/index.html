@@ -41,6 +41,12 @@ nav.bottom{display:none}
   nav.bottom button.active{color:var(--accent);font-weight:700}
 }
 svg{flex:none}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:baseline}
+.dot.online{background:#16a34a}.dot.pending{background:#d97706}.dot.offline{background:#cbd5e1}
+#deviceGrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+select{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;margin-bottom:8px;background:#fff}
+.banner{border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px}
+.banner.warn{background:#fef3c7;color:#92400e}.banner.ok{background:var(--accent-soft);color:var(--accent)}
 </style>
 </head>
 <body>
@@ -95,6 +101,31 @@ svg{flex:none}
   </section>
   <!-- 模組狀態 -->
   <section class="page" id="page-modules">
+    <div class="card">
+      <h2>設備管理</h2>
+      <div id="deviceSummary" class="muted" style="margin-bottom:12px">載入中…</div>
+      <div id="deviceGrid" class="muted">載入中…</div>
+    </div>
+    <div class="card" id="wifiCard">
+      <h2>設備 Wi-Fi 遠端管理</h2>
+      <div id="mqttBanner" class="banner warn">MQTT 狀態檢查中…</div>
+      <label class="muted">感測設備</label>
+      <select id="wifiDevice"></select>
+      <div class="row" style="margin-bottom:8px">
+        <button class="secondary" id="btnWifiScan">掃描周遭 Wi-Fi</button>
+      </div>
+      <label class="muted">選擇網路（掃描結果）或手動輸入 SSID</label>
+      <select id="wifiList"><option value="">（尚未掃描）</option></select>
+      <input id="wifiSsid" placeholder="SSID（選掃描結果會自動帶入）">
+      <input id="wifiPass" type="password" placeholder="Wi-Fi 密碼" autocomplete="off">
+      <div class="row">
+        <button class="act" id="btnWifiSet">套用到設備</button>
+      </div>
+      <p id="wifiResult" class="muted"></p>
+      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+      <b style="font-size:14px">最近指令紀錄</b>
+      <div id="commandList" class="muted">尚無紀錄。</div>
+    </div>
     <div class="card">
       <h2>模組狀態（18 模組接入）</h2>
       <div id="moduleGrid" class="muted">載入中…</div>
@@ -226,6 +257,68 @@ async function loadModules(){
        <div class="muted">今日 ${m.count} 筆${m.alerts?'・異常 '+m.alerts+' 筆':''}${m.lastAt?'・最近 '+m.lastAt:''}</div>
      </div>`).join('');
 }
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let devicePollTimer=null;
+async function loadDevices(){
+  const r=await api('/api/devices');
+  if(!r.devices)return;
+  const typeLabel={sensor:'感測',game:'遊戲復健',report:'報告',chat:'群組彙總'};
+  $('deviceSummary').innerHTML=`在線 <b>${r.summary.online}</b>・待確認 <b>${r.summary.pending}</b>・離線 <b>${r.summary.offline}</b>（共 ${r.devices.length} 模組；10 分鐘內有回報=在線、1 小時內=待確認）`;
+  $('deviceGrid').innerHTML=r.devices.map(d=>
+    `<div class="mod"><span class="dot ${d.status}"></span><b style="font-size:14px">${esc(d.name)}</b><br>
+       <span class="tag">${typeLabel[d.type]||d.type}</span>
+       <span class="tag ${d.alerts?'hot':''}">${d.statusLabel}</span>
+       <div class="muted">最後回報：${d.lastAt?esc(d.lastAt):'無'}<br>今日 ${d.todayCount} 筆${d.alerts?'・異常 '+d.alerts+' 筆':''}</div>
+       ${d.wifiManageable?`<button class="secondary" style="margin-top:8px;padding:6px 12px" data-wifi-device="${esc(d.id)}">Wi-Fi 管理</button>`:''}
+     </div>`).join('');
+  const sensors=r.devices.filter(d=>d.wifiManageable);
+  const prev=$('wifiDevice').value;
+  $('wifiDevice').innerHTML=sensors.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}（${d.statusLabel}）</option>`).join('');
+  if(sensors.some(d=>d.id===prev))$('wifiDevice').value=prev;
+  const banner=$('mqttBanner');
+  if(!r.mqtt.configured){banner.className='banner warn';banner.textContent='未設定 MQTT，指令僅記錄，不會送到設備。設定方式見操作手冊「設備管理」。';}
+  else if(r.mqtt.connected){banner.className='banner ok';banner.textContent='MQTT 已連線：'+r.mqtt.broker+'，指令會即時送到設備。';}
+  else{banner.className='banner warn';banner.textContent='MQTT 已設定（'+r.mqtt.broker+'）但尚未連線，指令會排隊，連上後自動送出。';}
+  renderCommands(r.commands||[]);
+  // 最新掃描結果帶入下拉
+  const scan=(r.commands||[]).find(c=>c.type==='scan'&&c.networks&&c.networks.length&&c.moduleId===$('wifiDevice').value);
+  if(scan){
+    $('wifiList').innerHTML=scan.networks.map(n=>`<option value="${esc(n.ssid)}">${esc(n.ssid)}${n.rssi!=null?'（'+n.rssi+' dBm）':''}</option>`).join('');
+    if(!$('wifiSsid').value)$('wifiSsid').value=scan.networks[0].ssid;
+  }
+}
+function renderCommands(commands){
+  const label={recorded:'僅記錄（未送出）',queued:'排隊中',sent:'已送出待回覆',replied:'設備已回覆',failed:'設備回覆失敗',timeout:'等待回覆逾時'};
+  $('commandList').innerHTML=commands.length?commands.map(c=>
+    `<div class="msg"><span class="tag">${esc(c.createdAt.slice(5,16).replace('T',' '))}</span>${esc(c.moduleName)}・${c.type==='scan'?'掃描 Wi-Fi':'切換 Wi-Fi'+(c.ssid?' → '+esc(c.ssid):'')}・<b>${label[c.status]||c.status}</b>${c.note?'<br><span class="muted">'+esc(c.note)+'</span>':''}</div>`).join('')
+    :'尚無紀錄。';
+}
+function pollDevices(times){
+  clearInterval(devicePollTimer);
+  let left=times;
+  devicePollTimer=setInterval(async()=>{await loadDevices();if(--left<=0)clearInterval(devicePollTimer);},2000);
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-wifi-device]');
+  if(b){$('wifiDevice').value=b.dataset.wifiDevice;$('wifiCard').scrollIntoView({behavior:'smooth'});}
+});
+$('wifiList').onchange=()=>{if($('wifiList').value)$('wifiSsid').value=$('wifiList').value;};
+$('btnWifiScan').onclick=async()=>{
+  const id=$('wifiDevice').value;
+  $('wifiResult').textContent='掃描指令送出中…';
+  const r=await api('/api/devices/'+encodeURIComponent(id)+'/wifi-scan',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  $('wifiResult').textContent=r.command?('掃描指令：'+r.command.note):(r.error||'送出失敗');
+  loadDevices();pollDevices(15);
+};
+$('btnWifiSet').onclick=async()=>{
+  const id=$('wifiDevice').value,ssid=$('wifiSsid').value.trim();
+  if(!ssid){$('wifiResult').textContent='請先選擇或輸入 SSID。';return;}
+  if(!confirm('確定把設備切換到 Wi-Fi「'+ssid+'」？密碼錯誤時設備會自動退回原網路。'))return;
+  const r=await api('/api/devices/'+encodeURIComponent(id)+'/wifi-set',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid,password:$('wifiPass').value})});
+  $('wifiPass').value='';
+  $('wifiResult').textContent=r.command?('切換指令：'+r.command.note):(r.error||'送出失敗');
+  loadDevices();pollDevices(15);
+};
 async function loadReports(){
   const {reports}=await api('/api/reports');
   $('reportList').innerHTML=reports.length?reports.map(r=>
@@ -237,7 +330,7 @@ async function loadSettings(){
   $('settingsInfo').innerHTML='系統：'+s.profile.systemName+'（v'+s.version+'）<br>機構：'+(s.institutionName||'未設定')+'<br>模型：'+s.ollama.model+' @ '+s.ollama.host+'<br>每日彙整：'+s.dailyReportTime+'<br>'+(s.authEnabled?'登入保護開啟':'展示模式（未設密碼）');
   $('instInput').value=s.institutionName||'';
 }
-$('btnDemo').onclick=async()=>{$('homeReport').textContent='載入示範資料並彙總中…';const r=await api('/api/demo/seed',{method:'POST'});if(r.draft)renderDraft(r.draft);loadMessages();loadModules();loadReports();};
+$('btnDemo').onclick=async()=>{$('homeReport').textContent='載入示範資料並彙總中…';const r=await api('/api/demo/seed',{method:'POST'});if(r.draft)renderDraft(r.draft);loadMessages();loadModules();loadDevices();loadReports();};
 $('btnInst').onclick=async()=>{const r=await api('/api/settings/institution',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({institutionName:$('instInput').value})});alert(r.ok?'機構名稱已儲存':'儲存失敗');loadStatus();loadSettings();};
 $('btnPass').onclick=async()=>{const r=await api('/api/settings/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({currentPassword:$('curPass').value,newPassword:$('newPass').value})});alert(r.ok?'密碼已變更，下次登入請用新密碼':(r.error||'變更失敗'));$('curPass').value='';$('newPass').value='';};
 async function checkSetup(){
@@ -253,12 +346,12 @@ $('wzDone').onclick=async()=>{
   const dataMode=document.querySelector('input[name=wzData]:checked').value;
   $('wzDone').textContent='設定中…';
   const r=await api('/api/setup/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({institutionName:$('wzInst').value,newPassword:$('wzPass').value,dataMode})});
-  if(r.ok){$('wizard').style.display='none';loadStatus();loadMessages();loadModules();loadReports();loadSettings();checkSetup();api('/api/report').then(x=>{if(x.draft)renderDraft(x.draft);});}
+  if(r.ok){$('wizard').style.display='none';loadStatus();loadMessages();loadModules();loadDevices();loadReports();loadSettings();checkSetup();api('/api/report').then(x=>{if(x.draft)renderDraft(x.draft);});}
   else{$('wzErr').textContent=r.error||'設定失敗';$('wzDone').textContent='完成設定，開始使用';}
 };
 $('btnLogout').onclick=async()=>{await api('/api/logout',{method:'POST'});location.reload();};
 go(PAGES.some(([id])=>id===location.hash.slice(1))?location.hash.slice(1):'home');
-loadStatus();loadMessages();loadModules();loadReports();loadSettings();checkSetup();
+loadStatus();loadMessages();loadModules();loadDevices();loadReports();loadSettings();checkSetup();
 api('/api/report').then(r=>{if(r.draft)renderDraft(r.draft);else{$('statPending').textContent=0;$('homeReport').textContent='今日尚未產出日報。';$('reviewBox').textContent='目前沒有待核稿的報告。先到「日報報告」產出草稿。';}});
 </script>
 </body>

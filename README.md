@@ -104,6 +104,14 @@ npm run demo # 示範資料跑通管線
 
 MQTT 轉發：裝置維持原 topic，機構主機跑一支訂閱轉發程式把 payload POST 到 ingest（後續階段逐模組接；第一階段 ingest API 與合併日報已通）。
 
+### 設備管理
+
+後台「模組狀態」頁含設備管理：18 模組在線狀態（依最後 ingest 時間，10 分鐘內=在線、1 小時內=待確認、更久/無=離線）、最後回報時間、今日筆數、異常數（`GET /api/devices`）。
+
+感測類模組可遠端管理 Wi-Fi（指令格式與 SleepCare 韌體一致）：`POST /api/devices/:module/wifi-scan` 送 `CMD_SCAN_WIFI`、`POST /api/devices/:module/wifi-set`（`{ssid, password}`）送 `CMD_SET_WIFI:<ssid>|<pass>`，設備回覆 `WIFI_LIST:<清單>`／`WIFI_SWITCH_OK:<ssid>`／`WIFI_SWITCH_FAIL`。指令佇列與紀錄存在 `data/device-commands.json`（不存密碼）。
+
+MQTT 連線以環境變數設定：`MQTT_BROKER_URL`（如 `mqtt://127.0.0.1:1883`，支援 `mqtts://`）、`MQTT_USERNAME`／`MQTT_PASSWORD`，topic 樣板 `MQTT_CMD_TOPIC_TEMPLATE`（預設 `zhihutong/{module}/cmd`）與 `MQTT_REPLY_TOPIC_TEMPLATE`（預設 `zhihutong/{module}/reply`）。**未設定 broker 時指令僅記錄、不送出**，後台會明示。注意 Wi-Fi 密碼經 MQTT 傳輸，正式部署請用機構內部 broker 並設帳密，勿用公開 broker。
+
 ## AI 共用服務（不只 SBAR）
 
 各模組共用同一本地模型（Ollama 台灣 3B），差異在提示詞範本 `profiles/templates/*.json`（含結構化輸出 schema 與驗證；不合格重產一次，失敗退回規則版）。API：`POST /api/ai/:template`、`GET /api/ai/templates`。

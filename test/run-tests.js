@@ -88,3 +88,37 @@ const fb = await aiGenerate('sbar', { messages: 'x' }, { generateFn: async () =>
 assert.equal(fb.fallback, true);
 ok('AI 服務 mock：T1 三方＋T6 轉譯（含人工審閱註記）＋失敗退回');
 console.log('（含 AI 服務共', passed, '項）');
+
+// 設備管理：在線判定＋回覆解析＋未設定 MQTT 僅記錄（不假裝送出、不存密碼）
+const fs = await import('node:fs');
+const os = await import('node:os');
+const pathMod = await import('node:path');
+const { onlineStatus, parseWifiReply, createDeviceManager } = await import('../src/core/devices.js');
+const now = new Date('2026-12-17T12:00:00');
+assert.equal(onlineStatus('2026-12-17T11:55:00', now), 'online');
+assert.equal(onlineStatus('2026-12-17T11:30:00', now), 'pending');
+assert.equal(onlineStatus('2026-12-17T10:00:00', now), 'offline');
+assert.equal(onlineStatus(null, now), 'offline');
+assert.deepEqual(parseWifiReply('WIFI_LIST:HomeWiFi|-45,Office|-70').networks,
+  [{ ssid: 'HomeWiFi', rssi: -45 }, { ssid: 'Office', rssi: -70 }]);
+assert.equal(parseWifiReply('WIFI_SWITCH_OK:HomeWiFi').kind, 'wifi-switch-ok');
+assert.equal(parseWifiReply('WIFI_SWITCH_FAIL').kind, 'wifi-switch-fail');
+const tmpData = fs.mkdtempSync(pathMod.join(os.tmpdir(), 'zht-devices-'));
+fs.mkdirSync(pathMod.join(tmpData, 'ingest'), { recursive: true });
+fs.writeFileSync(pathMod.join(tmpData, 'ingest', '2026-12-17.json'), JSON.stringify([
+  { moduleId: 't9', receivedAt: new Date().toISOString(), alert: true, data: {} }
+]));
+const dm = createDeviceManager({ dataDir: tmpData, mqtt: null });
+const devices = dm.deviceOverview();
+assert.equal(devices.length, 18);
+assert.equal(devices.find((d) => d.id === 't9').status, 'online');
+assert.equal(devices.find((d) => d.id === 't9').alerts, 1);
+assert.equal(devices.find((d) => d.id === 't7').status, 'offline');
+const cmd = dm.createWifiCommand('t9', 'set', { ssid: 'HomeWiFi', password: 'secret-pass' });
+assert.equal(cmd.status, 'recorded');
+assert.ok(cmd.note.includes('未設定 MQTT'));
+assert.ok(!JSON.stringify(dm.recentCommands()).includes('secret-pass'), '指令紀錄不可存密碼');
+assert.throws(() => dm.createWifiCommand('t1', 'scan'), /不是感測類/);
+fs.rmSync(tmpData, { recursive: true, force: true });
+ok('設備管理：在線判定＋回覆解析＋未設定 MQTT 僅記錄');
+console.log('（含設備管理共', passed, '項）');

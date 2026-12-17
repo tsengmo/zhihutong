@@ -12,6 +12,13 @@ export const config = {
   ollamaModel: process.env.OLLAMA_MODEL || 'llama-3-taiwan-8b-instruct-128k',
   ollamaTimeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS || 120000),
   dataDir: path.resolve(root, process.env.DATA_DIR || 'data'),
+  // 設備管理 MQTT（選填）：未設定 MQTT_BROKER_URL 時 Wi-Fi 指令僅記錄、不送出
+  mqttBrokerUrl: process.env.MQTT_BROKER_URL || '',
+  mqttUsername: process.env.MQTT_USERNAME || '',
+  mqttPassword: process.env.MQTT_PASSWORD || '',
+  mqttClientId: process.env.MQTT_CLIENT_ID || 'zhihutong-host',
+  mqttCmdTopicTemplate: process.env.MQTT_CMD_TOPIC_TEMPLATE || 'zhihutong/{module}/cmd',
+  mqttReplyTopicTemplate: process.env.MQTT_REPLY_TOPIC_TEMPLATE || 'zhihutong/{module}/reply',
   root
 };
 
